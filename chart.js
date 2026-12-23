@@ -90,7 +90,7 @@ export function renderSpendRevenueChart(root, series, options = {}) {
         <span class="performance-chart__head-sub">Daily · ${escapeHtml(currency)}${isDemo ? " · Sample data" : ""}</span>
       </div>
       <div class="performance-chart__plot" id="performance-chart-plot-${uid}">
-        <svg class="performance-chart__svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily spend and revenue for the last ${n} days">
+        <svg class="performance-chart__svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily spend and revenue for ${n} reported day${n === 1 ? "" : "s"}">
           <title>Daily spend and revenue</title>
           <defs>
             <linearGradient id="perf-rev-fill-${uid}" x1="0" y1="0" x2="0" y2="1">

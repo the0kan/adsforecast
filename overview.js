@@ -8,7 +8,7 @@ import {
   setTopbarIdentity,
   wireCommonShell,
 } from "./app-shell.js?v=10";
-import { renderSpendRevenueChart } from "./chart.js?v=3";
+import { renderSpendRevenueChart } from "./chart.js?v=4";
 import { reportingPreferences } from "./app-preferences.js?v=2";
 import { applyProfitModelToPage } from "./profit-model.js?v=2";
 
@@ -140,7 +140,7 @@ function renderSnapshot(page) {
   const hero = document.getElementById("overview-live-msg");
   if (!hero) return;
   if (page.live) {
-    hero.textContent = `Live Meta data · ${page.liveAccountId || "connected account"} · ${page.campaigns.length} campaigns loaded`;
+    hero.textContent = `Live Meta data · ${page.liveAccountId || "connected account"} · ${page.campaigns.length} campaign${page.campaigns.length === 1 ? "" : "s"} loaded`;
   } else if (!page.demo) {
     hero.textContent = page.liveUnavailableMessage || "Live campaign data is temporarily unavailable. No sample data is being shown.";
   } else {

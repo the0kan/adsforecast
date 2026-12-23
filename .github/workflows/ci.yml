@@ -45,7 +45,7 @@ jobs:
       - name: Check Edge Functions and offline Meta contracts
         run: |
           npx --yes deno@2.9.10 check --no-lock --node-modules-dir=none supabase/functions/*/index.ts
-          npx --yes deno@2.9.10 test --no-lock --node-modules-dir=none --allow-env=META_APP_ID,META_APP_SECRET,META_LOGIN_CONFIG_ID,META_API_VERSION,META_REDIRECT_URI,META_SCOPES tests/meta_test.ts
+          npx --yes deno@2.9.10 test --no-lock --node-modules-dir=none --allow-env=META_APP_ID,META_APP_SECRET,META_LOGIN_CONFIG_ID,META_API_VERSION,META_REDIRECT_URI,META_SCOPES,GEMINI_API_KEY,GEMINI_MODEL,OPENAI_API_KEY,OPENAI_MODEL tests/meta_test.ts
 
       - name: Run repository quality suite
         run: npm run verify

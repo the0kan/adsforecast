@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
     if (settings.error || !settings.data?.profit_model) return jsonError(500, "SETTINGS_LOAD_FAILED", "Could not load workspace costs.");
     const raw = await fetchCampaignInsights(accessToken, connection.data.account_id, connection.data.currency || "USD", range);
     const campaigns = applyWorkspaceCosts(raw, settings.data.profit_model);
-    const run = await auth.admin.from("ai_analysis_runs").insert({ workspace_id: workspaceId, requested_by: bundle.user.id, period_start: range.since, period_end: range.until, campaign_count: campaigns.length }).select("id").single();
+    const run = await auth.admin.from("ai_analysis_runs").insert({ workspace_id: workspaceId, meta_app_id: connection.data.meta_app_id, meta_account_id: connection.data.account_id, requested_by: bundle.user.id, period_start: range.since, period_end: range.until, campaign_count: campaigns.length }).select("id").single();
     if (run.error || !run.data) return jsonError(500, "ANALYSIS_CREATE_FAILED", "Could not start the analysis.");
     try {
       const analysis = await analyzeCampaigns(campaigns);
@@ -44,13 +44,13 @@ Deno.serve(async (req) => {
         const inserted = await auth.admin.from("ai_recommendations").insert(rows);
         if (inserted.error) throw new Error("RECOMMENDATIONS_INSERT_FAILED");
       }
-      const analysisPayload = { version: 1, profitModel: settings.data.profit_model, layers: analysis.layers, scenarios: analysis.scenarios, advisoryOnly: true, automaticExecution: false };
-      const finished = await auth.admin.from("ai_analysis_runs").update({ status: "completed", provider: analysis.provider, model: analysis.model, executive_summary: analysis.executiveSummary.slice(0,700), analysis_payload: analysisPayload, completed_at: new Date().toISOString() }).eq("id", run.data.id);
+      const analysisPayload = { version: 1, providerIssues: analysis.providerIssues || [], profitModel: settings.data.profit_model, layers: analysis.layers, scenarios: analysis.scenarios, advisoryOnly: true, automaticExecution: false };
+      const finished = await auth.admin.from("ai_analysis_runs").update({ status: "completed", provider: analysis.provider, model: analysis.model, executive_summary: analysis.executiveSummary.slice(0,700), analysis_payload: analysisPayload, completed_at: new Date().toISOString() }).eq("workspace_id", workspaceId).eq("id", run.data.id);
       if (finished.error) throw new Error("ANALYSIS_SAVE_FAILED");
       return jsonOk({ success: true, runId: run.data.id, provider: analysis.provider, model: analysis.model, executiveSummary: analysis.executiveSummary, recommendations: analysis.recommendations, analysisPayload, range });
     } catch (error) {
       const code = error instanceof Error ? error.message.slice(0,80) : "ANALYSIS_FAILED";
-      await auth.admin.from("ai_analysis_runs").update({ status: "failed", error_code: code, completed_at: new Date().toISOString() }).eq("id", run.data.id);
+      await auth.admin.from("ai_analysis_runs").update({ status: "failed", error_code: code, completed_at: new Date().toISOString() }).eq("workspace_id", workspaceId).eq("id", run.data.id);
       return jsonError(502, "ANALYSIS_FAILED", "The analysis service could not complete this run. Try again later.");
     }
   } catch (error) {

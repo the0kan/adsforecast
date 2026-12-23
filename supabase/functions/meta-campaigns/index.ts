@@ -5,11 +5,15 @@ import { getWorkspaceIdForAuthUser } from "../_shared/workspace.ts";
 import { decryptAccessToken } from "../_shared/crypto.ts";
 import { needsReconnect, MetaReadError, reportingWindow, fetchCampaignInsights, fetchDailyInsights } from "../_shared/meta.ts";
 
-function reportingRange(req: Request): { since: string; until: string; days: number } | null {
+function reportingRange(req: Request): { since: string; until: string; days: number } {
   const url = new URL(req.url);
   const since = (url.searchParams.get("since") || "").trim();
   const until = (url.searchParams.get("until") || "").trim();
-  if (!since && !until) return null;
+  if (!since && !until) {
+    const end = new Date();
+    const start = new Date(end.getTime() - 29 * 86400000);
+    return reportingWindow(start.toISOString().slice(0, 10), end.toISOString().slice(0, 10));
+  }
   return reportingWindow(since, until);
 }
 
@@ -54,7 +58,7 @@ Deno.serve(async (req) => {
 
     let campaigns: Awaited<ReturnType<typeof fetchCampaignInsights>>;
     try {
-      campaigns = await fetchCampaignInsights(accessToken, accountId, currency, range || undefined);
+      campaigns = await fetchCampaignInsights(accessToken, accountId, currency, range);
     } catch (e) {
       const msg = e instanceof MetaReadError ? e.message : "Could not load Meta data. Please retry.";
       if (e instanceof MetaReadError && e.reconnect) {
@@ -73,18 +77,18 @@ Deno.serve(async (req) => {
     await auth.admin.from("meta_sync_logs").insert({
       workspace_id: workspaceId,
       status: "success",
-      message: `campaigns:${campaigns.length};range:${range?.since || "last_30d"}:${range?.until || "preset"}`,
+      message: `campaigns:${campaigns.length};range:${range.since}:${range.until}`,
     });
 
     const daily = new URL(req.url).searchParams.get("daily") === "1"
-      ? await fetchDailyInsights(accessToken, accountId, range || undefined).catch(() => null)
+      ? await fetchDailyInsights(accessToken, accountId, range).catch(() => null)
       : undefined;
     const filtered = campaigns.filter((c) => c.campaignId);
     return jsonOk({
       success: true,
       campaigns: filtered,
       daily,
-      range: range || { since: filtered[0]?.dateStart || null, until: filtered[0]?.dateStop || null, days: 30 },
+      range,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";

@@ -28,7 +28,7 @@ Use this checklist before changing `launch.state.customerAccess` to `public`.
 
 - [x] Meta OAuth and encrypted token flow are deployed.
 - [ ] Complete Meta business verification when commercial access requires it.
-- [ ] Reconnect the launch Meta account and verify a fresh production campaign sync.
+- [x] Reconnect the launch Meta account and verify a fresh production campaign sync.
 - [x] AI provider readiness is visible in the admin console.
 - [ ] Replace temporary AI keys with restricted production keys and budget limits.
 - [ ] Complete every step in `stripe-activation-runbook.md`.

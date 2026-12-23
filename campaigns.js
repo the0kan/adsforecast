@@ -351,7 +351,7 @@ async function init() {
 
   const message = document.getElementById("campaigns-live-msg");
   if (message) message.textContent = page.live
-    ? `${portfolio.campaignCount} live campaigns · ${liveContext.connection?.accountName || formatCompactAccountId(liveContext.connection?.accountId)}`
+    ? `${portfolio.campaignCount} live campaign${portfolio.campaignCount === 1 ? "" : "s"} · ${liveContext.connection?.accountName || formatCompactAccountId(liveContext.connection?.accountId)}`
     : page.demo ? "Sample workspace · clearly labeled demo campaign data" : liveContext.message || "Live campaigns are unavailable. No sample rows are being shown.";
   document.getElementById("campaigns-refresh-btn")?.addEventListener("click", () => window.location.reload());
 }

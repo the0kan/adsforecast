@@ -11,3 +11,9 @@
 The campaign endpoint accepts `daily=1` to include account-level daily spend and purchase value. Missing daily data leaves the chart empty. An incomplete paginated campaign response cannot be reported as a successful sync.
 
 Profitability uses the workspace's saved cost percentages. Owners and admins can save changes. Existing local-only values are not automatically copied across workspaces. Demo costs remain local to the browser. Forecasting and recommendations never change budgets.
+
+Each new analysis records the Meta app ID and the selected ad account from the server-side workspace connection. The AI Analyst page shows only runs belonging to this workspace, app and account. The selected dates must match the displayed brief. History can include other dates for the same account. Runs saved before account attribution are retained without assigning them to a new account.
+
+Deploy the account attribution migration before ai-analyze and ai-insights. The default Meta report covers 30 UTC calendar dates including today. Daily charts label only the dates returned by Meta.
+
+Model providers receive numbered campaign aliases, dates and metrics. The server restores campaign names in the recommendations using the verified rows. Check the analysis payload's providerIssues field to distinguish provider unavailability from a completed model response. Only short categories and HTTP status codes are stored. No upstream error message or credential is needed.

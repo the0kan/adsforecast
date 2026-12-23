@@ -53,5 +53,8 @@ async function request(path, method = "GET", body = null) {
   }
 }
 
-export function fetchAiInsights() { return request("/ai-insights"); }
+export function fetchAiInsights(range) {
+  const params = new URLSearchParams(range);
+  return request("/ai-insights" + (params.size ? "?" + params : ""));
+}
 export function runAiAnalysis(range = null) { return request("/ai-analyze", "POST", range || {}); }

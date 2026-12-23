@@ -1,5 +1,5 @@
 import { buildMetaOAuthUrl, fetchCampaignInsights, fetchDailyInsights, fetchAdAccounts, needsReconnect, reportingWindow, MetaReadError } from "../supabase/functions/_shared/meta.ts";
-import { applyWorkspaceCosts, ruleAnalysis } from "../supabase/functions/_shared/ai.ts";
+import { analyzeCampaigns, applyWorkspaceCosts, ruleAnalysis } from "../supabase/functions/_shared/ai.ts";
 import { corsHeaders } from "../supabase/functions/_shared/cors.ts";
 
 function check(ok: unknown, detail = "Assertion failed"): asserts ok {
@@ -71,5 +71,39 @@ Deno.test("Account pagination preserves origin and fails on partial data", async
     fail = true;
     const err = await fetchAdAccounts("fixture").catch(e=>e);
     check(err instanceof MetaReadError && err.reconnect);
+  } finally { globalThis.fetch = original; }
+});
+
+Deno.test("Provider requests use aliases and fallback never stores upstream messages", async () => {
+  const original = globalThis.fetch;
+  for (const key of ["GEMINI_API_KEY", "OPENAI_API_KEY", "GEMINI_MODEL", "OPENAI_MODEL"]) {
+    Deno.env.set(key, "fixture");
+  }
+  const input = [{
+    campaignId: "private-id", campaignName: "private-name", spend: 50, purchaseValue: 0,
+    purchases: 0, roas: 0, cpc: 1, ctr: 1, impressions: 5000, clicks: 50, dateStart: null, dateStop: null,
+    currency: "PLN", estimatedProfit: -50, breakEvenRoas: 2,
+  }];
+  try {
+    let calls = 0;
+    let privateDataSent = false;
+    globalThis.fetch = async (_, init) => {
+      calls++;
+      privateDataSent ||= String(init?.body).includes("private-");
+      return Response.json({ error: { code: "insufficient_quota", message: "do not persist" } }, { status: 429 });
+    };
+    const fallback = await analyzeCampaigns(input);
+    check(calls === 2 && !privateDataSent && fallback.provider === "rules");
+    check(fallback.providerIssues?.includes("OPENAI_HTTP_429_INSUFFICIENT_QUOTA"));
+    check(!JSON.stringify(fallback).includes("do not persist"));
+    const text = JSON.stringify({
+      executiveSummary: "Review delivery before increasing spend.",
+      recommendations: [{campaignId: "C1", action:"pause", severity:"high", confidence:0.9,
+        title:"Check spend", rationale:"No purchases during this period."}],
+    });
+    globalThis.fetch = async () => Response.json({ candidates: [{content:{parts:[{text}]}}] });
+    const good = await analyzeCampaigns(input);
+    check(good.provider === "gemini" && good.recommendations[0].campaignId === "private-id");
+    check(good.recommendations[0].campaignName === "private-name" && good.recommendations[0].evidence.spend === 50);
   } finally { globalThis.fetch = original; }
 });

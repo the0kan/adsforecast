@@ -1,4 +1,4 @@
-import { fetchAiInsights, runAiAnalysis } from "./app-ai.js?v=4";
+import { fetchAiInsights, runAiAnalysis } from "./app-ai.js?v=5";
 import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=8";
 import { getMetaCampaignContext } from "./app-meta.js?v=9";
 import { reportingPreferences } from "./app-preferences.js?v=2";
@@ -150,15 +150,16 @@ function renderRun(run, recommendations, connection, demo) {
   const windowField = document.getElementById("ai-scope-window");
   if (account) account.textContent = demo ? "Sample Meta account" : connection?.accountName || connection?.accountId || "Not connected";
   if (!run) {
-    if (message) message.textContent = "Ready for the first evidence-based campaign analysis.";
-    if (summary) summary.textContent = "Connect Meta Ads and run an analysis to receive a prioritized, evidence-led decision brief.";
+    if (message) message.textContent = connection ? "No analysis for this account and reporting period." : "Connect Meta Ads to analyze campaigns.";
+    if (windowField) windowField.textContent = document.getElementById("ai-period-select")?.selectedOptions[0]?.textContent || "—";
+    if (summary) summary.textContent = connection ? "Run an analysis to review this account’s campaign results." : "Connect Meta Ads and select an ad account.";
     if (provider) provider.textContent = "Awaiting analysis";
     if (status) { status.textContent = "Not run"; status.className = "status-pill status-pill--neutral"; }
     if (completedField) completedField.textContent = "—";
     if (campaignCount) campaignCount.textContent = "—";
     return;
   }
-  if (message) message.textContent = `Last analyzed ${validCompleted ? completed.toLocaleString() : "recently"} · ${run.campaign_count || 0} campaigns`;
+  if (message) message.textContent = `Last analyzed ${validCompleted ? completed.toLocaleString() : "recently"} · ${run.campaign_count || 0} campaign${run.campaign_count === 1 ? "" : "s"}`;
   if (summary) summary.textContent = run.executive_summary || "Analysis completed without an executive summary.";
   if (provider) provider.textContent = demo ? `Sample · ${providerLabel(run)}` : providerLabel(run);
   if (status) { status.textContent = demo ? "Sample" : "Completed"; status.className = `status-pill ${demo ? "status-pill--neutral" : "status-pill--healthy"}`; }
@@ -247,7 +248,7 @@ function renderAiPayload(payload, connection, demo) {
 }
 
 async function loadAiPayload(connection) {
-  const result = await fetchAiInsights();
+  const result = await fetchAiInsights(analysisRange(document.getElementById("ai-period-select")?.value));
   if (!result.ok) throw new Error(result.data?.message || "Could not load AI insights.");
   renderAiPayload(result.data, connection, false);
 }
@@ -330,7 +331,15 @@ async function init() {
   const demo = Boolean(auth.demo);
   const preferences = reportingPreferences(auth);
   const periodSelect = document.getElementById("ai-period-select");
-  if (periodSelect instanceof HTMLSelectElement) periodSelect.value = auth.profile?.workspaceSettings?.default_period || "30d";
+  if (periodSelect instanceof HTMLSelectElement) {
+    const period = new URLSearchParams(location.search).get("period") || auth.profile?.workspaceSettings?.default_period;
+    periodSelect.value = ["today", "7d", "30d", "90d"].includes(period) ? period : "30d";
+    if (!demo) periodSelect.addEventListener("change", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("period", periodSelect.value);
+      location.assign(url.href);
+    });
+  }
   document.body.classList.toggle("app-density-compact", Boolean(preferences.compactMode));
   const error = document.getElementById("ai-analysis-error");
 

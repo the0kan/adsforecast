@@ -1,10 +1,13 @@
 """Cross-page costs, live daily reporting and reconnect UI, isolated from providers."""
 import os
+from urllib.parse import parse_qs, urlparse
+from datetime import date
 from playwright.sync_api import sync_playwright
 
 base = os.environ.get("ADSFORECAST_BASE_URL", "http://127.0.0.1:5173")
 costs = {"cogs": 55, "fees": 3, "fulfillment": 7}
 syncs = []
+periods = []
 expired = False
 
 
@@ -25,6 +28,12 @@ def api(route):
         assert fields.pop("section") == "profit_model"
         costs.update(fields)
         data = {"success": True}
+    elif endpoint == "ai-insights":
+        params = parse_qs(urlparse(req.url).query)
+        start = date.fromisoformat(params["since"][0])
+        end = date.fromisoformat(params["until"][0])
+        periods.append((end - start).days + 1)
+        data = {"run": None, "recommendations": [], "history": []}
     elif endpoint == "meta-connection":
         data = {"reconnectRequired": True, "connection": None} if expired else {
             "connection": {"accountId": "act_1", "currency": "USD", "status": "connected"}}
@@ -74,8 +83,16 @@ with sync_playwright() as pw:
     page.click("#meta-refresh-now-btn")
     page.get_by_text("Sync complete.").wait_for()
     assert len(syncs) == before + 1
+    page.goto(base + "/insights.html")
+    page.get_by_text("No analysis for this account and reporting period.").wait_for()
+    assert periods == [30]
+    page.select_option("#ai-period-select", "7d")
+    page.wait_for_url("**/insights.html?period=7d")
+    page.get_by_text("No analysis for this account and reporting period.").wait_for()
+    assert periods == [30, 7]
+    assert "since=" in syncs[-1] and "until=" in syncs[-1]
     expired = True
-    page.reload()
+    page.goto(base + "/integrations.html")
     page.get_by_text("Your Meta authorization has changed", exact=False).wait_for()
     assert page.locator("#meta-connect-start-btn").is_visible()
     browser.close()
