@@ -17,3 +17,7 @@ assets/*directions*.png
 assets/*final-preview*.svg
 assets/*final-preview*.png
 supabase/.temp/
+dist/
+*.pem
+*.p12
+*.key

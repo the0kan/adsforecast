@@ -73,6 +73,8 @@ npm ci
 npm run dev
 ```
 
+Set `SUPABASE_PUBLISHABLE_KEY` in your local environment for authenticated work. Without it, public and demo pages are available. The static server serves only the generated files in `dist/dev`. Restart after source edits. For release builds, run `npm run build` and deploy only `dist/release`. Never place a service-role or provider key in the browser.
+
 Open `http://localhost:5173/index.html`. To explore the sample workspace without contacting Supabase, open `http://localhost:5173/overview.html?demo=1`.
 
 ### Run the complete quality suite
@@ -109,7 +111,7 @@ npm run backend:deploy
 Required server secrets depend on the enabled providers:
 
 - Core: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `TOKEN_ENCRYPTION_SECRET`, `FRONTEND_URL`
-- Meta: `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_API_VERSION`, `META_SCOPES`, `OAUTH_STATE_SECRET`
+- Meta: `META_LOGIN_CONFIG_ID`, `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_API_VERSION`, `META_SCOPES`, `OAUTH_STATE_SECRET`
 - AI: `GEMINI_API_KEY` and optional `GEMINI_MODEL`, or `OPENAI_API_KEY` and optional `OPENAI_MODEL`
 - Stripe: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE`, plus product and price IDs configured in the admin plan editor
 
@@ -138,6 +140,7 @@ tests/                  End-to-end product checks
 
 ## Documentation
 
+- [Meta reconnection](docs/meta-reconnect.md)
 - [Launch checklist](docs/launch-checklist.md)
 - [Stripe activation runbook](docs/stripe-activation-runbook.md)
 - [Admin operations](docs/admin-operations.md)

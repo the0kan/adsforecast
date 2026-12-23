@@ -3,7 +3,7 @@ import { jsonError, jsonOk } from "../_shared/response.ts";
 import { requireBearerUser } from "../_shared/auth.ts";
 import { getWorkspaceIdForAuthUser } from "../_shared/workspace.ts";
 import { decryptAccessToken } from "../_shared/crypto.ts";
-import { fetchAdAccounts } from "../_shared/meta.ts";
+import { needsReconnect, MetaReadError, fetchAdAccounts } from "../_shared/meta.ts";
 
 Deno.serve(async (req) => {
   const opt = handleOptions(req);
@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
     const workspaceId = await getWorkspaceIdForAuthUser(auth.admin, auth.user);
     const row = await auth.admin
       .from("meta_connections")
-      .select("access_token_encrypted")
+      .select("updated_at, meta_app_id, token_expires_at, access_token_encrypted")
       .eq("workspace_id", workspaceId)
       .maybeSingle();
 
@@ -28,6 +28,7 @@ Deno.serve(async (req) => {
       return jsonError(400, "META_NO_TOKEN", "Connect Meta Ads first to load ad accounts.");
     }
 
+    if (needsReconnect(row.data)) return jsonError(400, "META_TOKEN_INVALID", "Reconnect Meta Ads.");
     let accessToken: string;
     try {
       accessToken = await decryptAccessToken(row.data.access_token_encrypted);
@@ -39,11 +40,12 @@ Deno.serve(async (req) => {
     try {
       accounts = await fetchAdAccounts(accessToken);
     } catch (e) {
-      const meta = (e as Error & { meta?: unknown }).meta;
-      const msg =
-        meta && typeof meta === "object" && "error" in meta
-          ? String((meta as { error?: { message?: string } }).error?.message || "Meta API error.")
-          : "Meta API request failed.";
+      const msg = e instanceof MetaReadError ? e.message : "Could not load Meta data. Please retry.";
+      if (e instanceof MetaReadError && e.reconnect) {
+        await auth.admin.from("meta_connections").update({ token_expires_at: new Date().toISOString() })
+          .eq("workspace_id", workspaceId).eq("updated_at", row.data.updated_at);
+        return jsonError(400, "META_TOKEN_INVALID", msg);
+      }
       return jsonError(502, "META_API_ERROR", msg);
     }
 

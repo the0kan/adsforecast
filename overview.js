@@ -1,5 +1,5 @@
-import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=7";
-import { getMetaCampaignContext } from "./app-meta.js?v=8";
+import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=8";
+import { getMetaCampaignContext } from "./app-meta.js?v=9";
 import {
   formatCurrency,
   formatPercent,
@@ -8,9 +8,9 @@ import {
   setTopbarIdentity,
   wireCommonShell,
 } from "./app-shell.js?v=10";
-import { renderSpendRevenueChart } from "./chart.js?v=2";
-import { readPreferences } from "./app-preferences.js";
-import { applyProfitModelToPage } from "./profit-model.js";
+import { renderSpendRevenueChart } from "./chart.js?v=3";
+import { reportingPreferences } from "./app-preferences.js?v=2";
+import { applyProfitModelToPage } from "./profit-model.js?v=2";
 
 const numberFmt = new Intl.NumberFormat("en-US");
 
@@ -58,8 +58,8 @@ function renderKpis(metrics) {
     .join("");
 }
 
-function campaignLine(campaign, currency) {
-  if (!campaign) return `<p class="dashboard-section__description">No campaign data yet.</p>`;
+function campaignLine(campaign, currency, emptyMessage) {
+  if (!campaign) return `<p class="dashboard-section__description">${emptyMessage}</p>`;
   const profit = Number(campaign.estimatedProfit) || 0;
   const signClass = profit >= 0 ? "data-table__positive" : "data-table__negative";
   return `
@@ -81,12 +81,12 @@ function renderTopWorst(page) {
     <article class="dashboard-section overview-driver overview-driver--top">
       <div class="overview-driver__badge">Top Profit Driver</div>
       <h3 class="dashboard-section__title">Best campaign right now</h3>
-      ${campaignLine(highlights.topProfit, currency)}
+      ${campaignLine(highlights.topProfit?.estimatedProfit > 0 ? highlights.topProfit : null, currency, page.campaigns.length ? "No profitable campaigns in this period." : "No campaign data yet.")}
     </article>
     <article class="dashboard-section overview-driver overview-driver--risk">
       <div class="overview-driver__badge overview-driver__badge--risk">Biggest Loss Source</div>
       <h3 class="dashboard-section__title">Needs attention</h3>
-      ${campaignLine(highlights.needsAttention || highlights.biggestLoss, currency)}
+      ${campaignLine(highlights.biggestLoss?.estimatedProfit < 0 ? highlights.biggestLoss : null, currency, page.campaigns.length ? "No loss-making campaigns in this period." : "No campaign data yet.")}
     </article>`;
 }
 
@@ -95,7 +95,7 @@ function renderOperatingBrief(page, preferences) {
   if (!mount) return;
   const rows = page.campaigns || [];
   const currency = page.metrics.currency || "USD";
-  const scale = rows.filter((row) => Number(row.roas) >= 3 && Number(row.estimatedProfit) > 0);
+  const scale = rows.filter((row) => row.decision?.key === "scale");
   const risk = rows.filter((row) => Number(row.estimatedProfit) < 0 || (Number(row.spend) > 0 && Number(row.purchases) === 0));
   const noPurchases = rows.filter((row) => Number(row.spend) > 0 && Number(row.purchases) === 0);
   const scaleSpend = scale.reduce((sum, row) => sum + (Number(row.spend) || 0), 0);
@@ -164,17 +164,18 @@ async function init() {
 
   const liveCtx = auth.demo
     ? { connection: null, campaigns: [], live: false, message: "Demo workspace · sample campaign data" }
-    : await getMetaCampaignContext();
+    : await getMetaCampaignContext(null, null, true);
   const liveRows = normalizeLiveCampaignRows(liveCtx.campaigns);
   const basePage = buildPageData({
     liveCampaigns: liveRows,
+    daily: liveCtx.daily,
     liveAccountId: liveCtx.connection?.accountId || "",
     liveCurrency: liveCtx.connection?.currency || "",
     liveSource: liveCtx.live,
     liveUnavailableMessage: liveCtx.message,
     useDemoFallback: auth.demo,
   });
-  const preferences = readPreferences(Boolean(auth.demo));
+  const preferences = reportingPreferences(auth);
   const page = applyProfitModelToPage(basePage, preferences.profitModel);
 
   setTopbarIdentity(auth.profile, page.live, page.liveUnavailableMessage, page.demo ? "demo" : "offline");
@@ -188,7 +189,7 @@ async function init() {
   if (chart) {
     renderSpendRevenueChart(chart, page.series || { points: [] }, {
       currency: page.metrics.currency,
-      source: page.live ? "live" : "demo",
+      source: page.live ? "live" : page.demo ? "demo" : "offline",
     });
   }
 }
@@ -199,7 +200,7 @@ init().catch((error) => {
     main.innerHTML = `
       <section class="dashboard-section">
         <h2 class="dashboard-section__title">Could not load overview</h2>
-        <p class="dashboard-empty">${error instanceof Error ? error.message : "Unknown dashboard error."}</p>
+        <p class="dashboard-empty">${escapeHtml(error instanceof Error ? error.message : "Unknown dashboard error.")}</p>
       </section>`;
   }
 });

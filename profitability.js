@@ -1,8 +1,9 @@
-import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=7";
-import { getMetaCampaignContext } from "./app-meta.js?v=8";
+import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=8";
+import { getMetaCampaignContext } from "./app-meta.js?v=9";
 import { formatCurrency, formatPercent, formatRatio, initAppPage, setTopbarIdentity, wireCommonShell } from "./app-shell.js?v=10";
-import { aggregateCampaignRollup } from "./metrics.js";
-import { DEFAULT_PREFERENCES, readPreferences, updatePreferences } from "./app-preferences.js";
+import { updateAccountCenter } from "./app-account.js?v=1";
+import { normalizeProfitModel as normalizeModel, getProfitModelRate as modelRate, applyProfitModelToPage as applyProfitModel } from "./profit-model.js?v=2";
+import { DEFAULT_PREFERENCES, reportingPreferences, updatePreferences } from "./app-preferences.js?v=2";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -112,47 +113,6 @@ function renderVisual(metrics, profitable, losing) {
   if (losers) losers.textContent = String(losing.length);
 }
 
-function normalizeModel(model) {
-  return {
-    cogs: Math.max(0, Number(model?.cogs) || 0),
-    fulfillment: Math.max(0, Number(model?.fulfillment) || 0),
-    fees: Math.max(0, Number(model?.fees) || 0),
-  };
-}
-
-function modelRate(model) {
-  const m = normalizeModel(model);
-  return (m.cogs + m.fulfillment + m.fees) / 100;
-}
-
-function applyProfitModel(page, model) {
-  const rate = modelRate(model);
-  const campaigns = page.campaigns.map((row) => {
-    const revenue = Number(row.revenue) || 0;
-    const spend = Number(row.spend) || 0;
-    const variableCosts = revenue * rate;
-    const estimatedProfit = revenue - spend - variableCosts;
-    return {
-      ...row,
-      costs: { other: variableCosts },
-      variableCosts,
-      estimatedProfit,
-      margin: revenue > 0 ? estimatedProfit / revenue : 0,
-    };
-  });
-  const rollup = aggregateCampaignRollup(campaigns);
-  return {
-    ...page,
-    campaigns,
-    metrics: {
-      ...page.metrics,
-      estimatedProfit: rollup.estimatedNetProfit || 0,
-      variableCosts: rollup.totalVariableCosts || 0,
-      margin: rollup.margin || 0,
-    },
-  };
-}
-
 function renderWaterfall(metrics) {
   const mount = document.getElementById("profit-waterfall");
   if (!mount) return;
@@ -218,7 +178,7 @@ async function init() {
     useDemoFallback: auth.demo,
   });
   setTopbarIdentity(auth.profile, page.live, liveCtx.message, page.demo ? "demo" : "offline");
-  let currentModel = readPreferences(Boolean(auth.demo)).profitModel;
+  let currentModel = reportingPreferences(auth).profitModel;
   const renderPage = () => {
     const modelledPage = applyProfitModel(page, currentModel);
     const currency = modelledPage.metrics.currency || "USD";
@@ -235,26 +195,44 @@ async function init() {
   hydrateModelForm(currentModel);
   renderPage();
 
-  document.getElementById("profit-model-form")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const next = readModelForm();
-    const total = (next.cogs + next.fulfillment + next.fees);
-    if (total > 95) {
+  const form = document.getElementById("profit-model-form");
+  const controls = Array.from(form.elements);
+  const canEdit = auth.demo || ["owner", "admin"].includes(auth.profile?.membershipRole);
+  const note = document.getElementById("profit-model-note");
+  if (note) note.textContent = auth.demo ? "Demo changes stay in this browser." : "Saved costs apply to every member of this workspace.";
+  if (!canEdit) {
+    controls.forEach(control => control.disabled = true);
+    setModelFeedback("Only workspace owners and admins can change costs.");
+  }
+  async function saveModel(next) {
+    if (!canEdit || form.getAttribute("aria-busy") === "true") return;
+    if (next.cogs + next.fulfillment + next.fees > 95) {
       setModelFeedback("Keep total variable costs at or below 95% so the model remains meaningful.", true);
       return;
     }
-    currentModel = next;
-    const saved = updatePreferences({ profitModel: next }, Boolean(auth.demo));
-    setModelFeedback(saved ? "Profit model applied and saved in this browser." : "Model applied, but this browser could not save it.", !saved);
-    renderPage();
+    form.setAttribute("aria-busy", "true");
+    controls.forEach(control => control.disabled = true);
+    try {
+      const result = auth.demo ? { ok: updatePreferences({ profitModel: next }, true) }
+        : await updateAccountCenter("profit_model", next);
+      if (!result.ok) {
+        setModelFeedback(result.data?.message || "Could not save costs. Previous values remain active.", true);
+        return;
+      }
+      currentModel = next;
+      hydrateModelForm(next);
+      renderPage();
+      setModelFeedback(auth.demo ? "Profit model applied and saved in this browser." : "Profit model saved to this workspace.");
+    } finally {
+      controls.forEach(control => control.disabled = false);
+      form.removeAttribute("aria-busy");
+    }
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    void saveModel(readModelForm());
   });
-  document.getElementById("profit-model-reset")?.addEventListener("click", () => {
-    currentModel = { ...DEFAULT_PREFERENCES.profitModel };
-    hydrateModelForm(currentModel);
-    updatePreferences({ profitModel: currentModel }, Boolean(auth.demo));
-    setModelFeedback("Default 65% variable-cost model restored.");
-    renderPage();
-  });
+  document.getElementById("profit-model-reset")?.addEventListener("click", () => void saveModel({ ...DEFAULT_PREFERENCES.profitModel }));
 
   const msg = document.getElementById("profitability-live-msg");
   if (msg) {

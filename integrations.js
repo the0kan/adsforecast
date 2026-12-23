@@ -1,10 +1,11 @@
 import { initAppPage, setTopbarIdentity, wireCommonShell } from "./app-shell.js?v=10";
 import {
   fetchMetaAccounts,
+  fetchMetaCampaigns,
   fetchMetaConnection,
   postMetaConnect,
   startMetaOauth,
-} from "./app-meta.js?v=8";
+} from "./app-meta.js?v=9";
 
 const mountId = "meta-integration-mount";
 const activeSourceEl = document.getElementById("integration-active-source");
@@ -81,6 +82,9 @@ function renderMetaNotice(type) {
     connected: "Meta OAuth completed. Confirm the ad account below.",
     "select-account": "Meta connected. Select which ad account should power this workspace.",
     denied: "Meta authorization was denied. You can reconnect whenever you are ready.",
+    "no-accounts": "No ad accounts were available. Check access in Meta and reconnect.",
+    "accounts-error": "Meta could not list your ad accounts. Check permissions and reconnect.",
+    reconnect: "Your Meta authorization has changed or expired. Reconnect to resume reporting.",
     oauth_error: "Meta returned an OAuth error. Try reconnecting.",
   };
   const text = map[type] || "Meta connection updated.";
@@ -124,7 +128,7 @@ function renderNoConnection(returnState = "", demoMode = false) {
   }
 }
 
-function renderConnected(connection) {
+function renderConnected(connection, notice = "") {
   const el = getMount();
   if (!el) return;
   setActiveSource("Meta Ads · Live");
@@ -136,6 +140,7 @@ function renderConnected(connection) {
   const lastSyncLabel = lastSync && !Number.isNaN(lastSync.getTime()) ? lastSync.toLocaleString() : "Not synced yet";
 
   el.innerHTML = `
+    ${renderMetaNotice(notice)}
     <article class="integration-card integration-card--meta-live integration-card--connected integration-card--hero">
       <div class="integration-card__shine" aria-hidden="true"></div>
       <div class="integration-card__main">
@@ -160,14 +165,22 @@ function renderConnected(connection) {
       <div class="integration-card__visual" aria-hidden="true">
         <div class="meta-cube meta-cube--connected">
           <span>Meta</span>
-          <strong>Synced</strong>
+          <strong>${connection.lastSyncStatus === "success" ? "Synced" : "Linked"}</strong>
         </div>
         <div class="meta-checkmark">✓</div>
       </div>
     </article>`;
 
   const refresh = document.getElementById("meta-refresh-now-btn");
-  if (refresh instanceof HTMLButtonElement) refresh.addEventListener("click", () => window.location.reload());
+  if (refresh instanceof HTMLButtonElement) refresh.addEventListener("click", async () => {
+    setBusy(refresh, true, "Syncing…");
+    const result = await fetchMetaCampaigns();
+    await loadState();
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    status.textContent = result.ok ? "Sync complete." : result.data?.message || "Could not sync. Try reconnecting.";
+    getMount()?.prepend(status);
+  });
 
   const change = document.getElementById("meta-change-account-btn");
   if (change instanceof HTMLButtonElement) change.addEventListener("click", () => loadState({ forceChooser: true }));
@@ -245,8 +258,13 @@ async function loadState(options = {}) {
   if (!forceChooser) {
     const connection = await fetchMetaConnection();
     if (connection.ok && connection.data?.connection) {
-      renderConnected(connection.data.connection);
+      renderConnected(connection.data.connection, returnState);
       return "connected";
+    }
+    if (connection.data?.selectAccount) return loadState({ forceChooser: true });
+    if (connection.data?.reconnectRequired && !returnState) {
+      renderNoConnection("reconnect");
+      return "not-connected";
     }
   }
 
@@ -256,6 +274,8 @@ async function loadState(options = {}) {
       renderAccountSelector(accounts.data.accounts);
       return "select-account";
     }
+    renderNoConnection(accounts.ok ? "no-accounts" : "accounts-error");
+    return "not-connected";
   }
 
   renderNoConnection(returnState);

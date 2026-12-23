@@ -1,3 +1,5 @@
+import { needsReconnect, MetaReadError, fetchAdAccounts } from "../_shared/meta.ts";
+import { decryptAccessToken } from "../_shared/crypto.ts";
 import { handleOptions } from "../_shared/cors.ts";
 import { jsonError, jsonOk } from "../_shared/response.ts";
 import { requireBearerUser } from "../_shared/auth.ts";
@@ -37,7 +39,7 @@ Deno.serve(async (req) => {
     const workspaceId = await getWorkspaceIdForAuthUser(auth.admin, auth.user);
     const existing = await auth.admin
       .from("meta_connections")
-      .select("id")
+      .select("id, updated_at, access_token_encrypted, meta_app_id, token_expires_at")
       .eq("workspace_id", workspaceId)
       .maybeSingle();
 
@@ -45,19 +47,25 @@ Deno.serve(async (req) => {
       return jsonError(400, "META_NO_TOKEN", "Connect Meta Ads before selecting an account.");
     }
 
+    if (needsReconnect(existing.data)) return jsonError(400, "META_TOKEN_INVALID", "Reconnect Meta Ads.");
+    const token = await decryptAccessToken(existing.data.access_token_encrypted);
+    const accounts = await fetchAdAccounts(token);
+    const account = accounts.find(row => row.id === accountId);
+    if (!account) return jsonError(403, "META_NO_ACCOUNT", "Choose an available Meta ad account.");
     const now = new Date().toISOString();
     const upd = await auth.admin
       .from("meta_connections")
       .update({
         account_id: accountId,
-        account_name: body.accountName?.trim() || null,
-        currency: body.currency?.trim() || null,
-        timezone_name: body.timezoneName?.trim() || null,
+        account_name: account.name || null,
+        currency: account.currency || null,
+        timezone_name: account.timezone_name || null,
         status: "connected",
         connected_at: now,
         updated_at: now,
       })
       .eq("workspace_id", workspaceId)
+      .eq("updated_at", existing.data.updated_at)
       .select(
         "account_id, account_name, currency, timezone_name, status, connected_at, updated_at",
       )
@@ -80,7 +88,8 @@ Deno.serve(async (req) => {
         updatedAt: c.updated_at,
       },
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof MetaReadError) return jsonError(e.reconnect ? 400 : 502, "META_API_ERROR", e.message);
     return jsonError(500, "INTERNAL_ERROR", "Could not connect the selected account.");
   }
 });

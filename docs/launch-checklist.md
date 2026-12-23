@@ -48,14 +48,14 @@ Use this checklist before changing `launch.state.customerAccess` to `public`.
 - [x] Admin views pass desktop, tablet and mobile tests at their service boundary.
 - [ ] Run one real journey: signup, confirmation, Meta connect, sync, AI, support, logout and login.
 - [ ] Run Stripe test checkout, signed webhook, portal and cancellation.
-- [ ] Back up the cPanel public directory before upload.
+- [ ] Record the previous production deployment in Vercel.
 - [ ] Upload the reviewed archive and run production smoke tests.
 - [ ] Only then change access from private beta/invite-only to public.
 
 ## Rollback
 
 1. Return customer access to `private_beta`.
-2. Restore the previous cPanel archive.
+2. Promote the last known working Vercel deployment.
 3. Keep database migrations forward-only; ship a corrective migration.
 4. Disable affected functions or provider secrets if an integration is implicated.
 5. Preserve billing, support, sync and audit records for investigation.

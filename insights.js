@@ -1,7 +1,7 @@
-import { fetchAiInsights, runAiAnalysis } from "./app-ai.js?v=3";
-import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=7";
-import { getMetaCampaignContext } from "./app-meta.js?v=8";
-import { readPreferences } from "./app-preferences.js";
+import { fetchAiInsights, runAiAnalysis } from "./app-ai.js?v=4";
+import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=8";
+import { getMetaCampaignContext } from "./app-meta.js?v=9";
+import { reportingPreferences } from "./app-preferences.js?v=2";
 import {
   formatCurrency,
   formatPercent,
@@ -11,7 +11,7 @@ import {
   setTopbarIdentity,
   wireCommonShell,
 } from "./app-shell.js?v=10";
-import { applyProfitModelToPage, getProfitModelRate } from "./profit-model.js";
+import { applyProfitModelToPage, getProfitModelRate } from "./profit-model.js?v=2";
 
 let currentRun = null;
 let currentRecommendations = [];
@@ -328,7 +328,7 @@ async function init() {
   const auth = await initAppPage("insights.html");
   if (!auth.ok) return;
   const demo = Boolean(auth.demo);
-  const preferences = readPreferences(demo);
+  const preferences = reportingPreferences(auth);
   const periodSelect = document.getElementById("ai-period-select");
   if (periodSelect instanceof HTMLSelectElement) periodSelect.value = auth.profile?.workspaceSettings?.default_period || "30d";
   document.body.classList.toggle("app-density-compact", Boolean(preferences.compactMode));

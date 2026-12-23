@@ -10,7 +10,7 @@ function b64Url(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-function fromB64Url(s: string): Uint8Array {
+function fromB64Url(s: string) {
   const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
   const str = atob(padded);
   const out = new Uint8Array(str.length);

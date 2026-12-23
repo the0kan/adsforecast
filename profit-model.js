@@ -1,3 +1,4 @@
+import { getTopAndWorstCampaigns } from "./app-data.js?v=8";
 import { aggregateCampaignRollup } from "./metrics.js";
 import { DEFAULT_PREFERENCES } from "./app-preferences.js";
 
@@ -75,7 +76,8 @@ export function applyProfitModelToCampaigns(campaigns, model) {
       roas,
       margin: revenue > 0 ? estimatedProfit / revenue : 0,
     };
-    return { ...modeled, decision: getCampaignDecision(modeled, model) };
+    const decision = getCampaignDecision(modeled, model);
+    return { ...modeled, decision, recommendation: decision.recommendation, statusLabel: decision.label, statusTone: decision.tone };
   });
 }
 
@@ -128,6 +130,7 @@ export function applyProfitModelToPage(page, model) {
   return {
     ...page,
     campaigns: portfolio.rows,
+    highlights: getTopAndWorstCampaigns(portfolio.rows),
     metrics: {
       ...page.metrics,
       totalSpend: portfolio.spend,

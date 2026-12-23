@@ -3,21 +3,14 @@ import { jsonError, jsonOk } from "../_shared/response.ts";
 import { requireBearerUser } from "../_shared/auth.ts";
 import { getWorkspaceIdForAuthUser } from "../_shared/workspace.ts";
 import { decryptAccessToken } from "../_shared/crypto.ts";
-import { fetchCampaignInsights } from "../_shared/meta.ts";
+import { needsReconnect, MetaReadError, reportingWindow, fetchCampaignInsights, fetchDailyInsights } from "../_shared/meta.ts";
 
 function reportingRange(req: Request): { since: string; until: string; days: number } | null {
   const url = new URL(req.url);
   const since = (url.searchParams.get("since") || "").trim();
   const until = (url.searchParams.get("until") || "").trim();
   if (!since && !until) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(since) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw new Error("RANGE_INVALID");
-  const start = new Date(`${since}T00:00:00Z`);
-  const end = new Date(`${until}T00:00:00Z`);
-  const days = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
-  const tomorrow = new Date();
-  tomorrow.setUTCHours(24, 0, 0, 0);
-  if (!Number.isFinite(days) || days < 1 || days > 180 || end.getTime() >= tomorrow.getTime()) throw new Error("RANGE_INVALID");
-  return { since, until, days };
+  return reportingWindow(since, until);
 }
 
 Deno.serve(async (req) => {
@@ -36,7 +29,7 @@ Deno.serve(async (req) => {
     const workspaceId = await getWorkspaceIdForAuthUser(auth.admin, auth.user);
     const row = await auth.admin
       .from("meta_connections")
-      .select("access_token_encrypted, account_id, currency")
+      .select("updated_at, meta_app_id, token_expires_at, access_token_encrypted, account_id, currency")
       .eq("workspace_id", workspaceId)
       .maybeSingle();
 
@@ -49,6 +42,7 @@ Deno.serve(async (req) => {
       return jsonError(400, "META_NO_ACCOUNT", "Select a Meta ad account before loading campaigns.");
     }
 
+    if (needsReconnect(row.data)) return jsonError(400, "META_TOKEN_INVALID", "Reconnect Meta Ads.");
     let accessToken: string;
     try {
       accessToken = await decryptAccessToken(row.data.access_token_encrypted);
@@ -62,13 +56,12 @@ Deno.serve(async (req) => {
     try {
       campaigns = await fetchCampaignInsights(accessToken, accountId, currency, range || undefined);
     } catch (e) {
-      const meta = (e as Error & { meta?: unknown }).meta;
-      const msg =
-        meta && typeof meta === "object" && "error" in meta
-          ? String((meta as { error?: { message?: string } }).error?.message || "Meta API error.")
-          : e instanceof Error
-          ? e.message
-          : "Meta API request failed.";
+      const msg = e instanceof MetaReadError ? e.message : "Could not load Meta data. Please retry.";
+      if (e instanceof MetaReadError && e.reconnect) {
+        await auth.admin.from("meta_connections").update({ token_expires_at: new Date().toISOString() })
+          .eq("workspace_id", workspaceId).eq("updated_at", row.data.updated_at);
+        return jsonError(400, "META_TOKEN_INVALID", msg);
+      }
       await auth.admin.from("meta_sync_logs").insert({
         workspace_id: workspaceId,
         status: "error",
@@ -83,10 +76,14 @@ Deno.serve(async (req) => {
       message: `campaigns:${campaigns.length};range:${range?.since || "last_30d"}:${range?.until || "preset"}`,
     });
 
+    const daily = new URL(req.url).searchParams.get("daily") === "1"
+      ? await fetchDailyInsights(accessToken, accountId, range || undefined).catch(() => null)
+      : undefined;
     const filtered = campaigns.filter((c) => c.campaignId);
     return jsonOk({
       success: true,
       campaigns: filtered,
+      daily,
       range: range || { since: filtered[0]?.dateStart || null, until: filtered[0]?.dateStop || null, days: 30 },
     });
   } catch (e) {

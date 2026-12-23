@@ -9,9 +9,10 @@ import {
 } from "./metrics.js";
 
 function normalizeCtr(raw) {
+  if (raw == null || raw === "") return null;
   const n = Number(raw);
   if (!Number.isFinite(n)) return null;
-  return n > 1 && n <= 100 ? n / 100 : n;
+  return n / 100;
 }
 
 function normalizeMoney(raw) {
@@ -115,7 +116,8 @@ export function buildPageData({
   liveCurrency = "",
   liveSource = false,
   liveUnavailableMessage = "",
-  useDemoFallback = true,
+  useDemoFallback = false,
+  daily = [],
 } = {}) {
   const base = getDashboardPayload();
   const liveRows = Array.isArray(liveCampaigns) ? liveCampaigns.filter(Boolean) : [];
@@ -161,11 +163,9 @@ export function buildPageData({
       margin: rollup.margin || 0,
       currency,
     },
-    // Meta's current campaign endpoint returns an aggregate reporting window,
-    // not a trustworthy daily time series. Never mix sample chart points into
-    // a live workspace: the chart must show an honest empty state instead.
+    // Live daily points come from account-level insights, never from the sample series.
     snapshot: useDemoFallback ? base.performanceLastSevenDays : null,
-    series: useDemoFallback ? base.performanceSeries : { points: [] },
+    series: useDemoFallback ? base.performanceSeries : { points: liveSource && Array.isArray(daily) ? daily : [] },
     workspace: base.workspace,
     reportingPeriod: base.reportingPeriod,
     profitabilityOverview: base.profitabilityOverview,

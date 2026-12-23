@@ -142,3 +142,12 @@ export function clearPreferences(demo = false) {
     return false;
   }
 }
+
+// Live costs belong to the authenticated workspace. Local settings are demo-only for this field.
+export function reportingPreferences(auth) {
+  const preferences = readPreferences(Boolean(auth.demo));
+  if (!auth.demo) {
+    preferences.profitModel = { ...DEFAULT_PREFERENCES.profitModel, ...auth.profile?.workspaceSettings?.profit_model };
+  }
+  return preferences;
+}

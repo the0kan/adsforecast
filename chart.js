@@ -16,7 +16,7 @@ export function renderSpendRevenueChart(root, series, options = {}) {
     root.innerHTML = `
       <div class="performance-chart__empty" role="status">
         <strong>Daily trend is not available yet</strong>
-        <span>Campaign totals are live. A daily chart will appear after time-series sync is enabled.</span>
+        <span>${options.source === "live" ? "No daily values were returned for this period." : "Connect Meta Ads to load daily values."}</span>
       </div>`;
     return;
   }
@@ -77,6 +77,7 @@ export function renderSpendRevenueChart(root, series, options = {}) {
   });
 
   const xLabels = points.map((p, i) => {
+    if (i % Math.ceil(n / 7) !== 0) return "";
     const d = formatShortDate(p.date);
     const x = xAt(i);
     return `<text class="performance-chart__tick performance-chart__tick--x" x="${x.toFixed(1)}" y="${H - 14}" text-anchor="middle">${escapeSvgText(d)}</text>`;

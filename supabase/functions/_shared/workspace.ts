@@ -81,7 +81,9 @@ export async function ensureWorkspaceBootstrap(
     .maybeSingle();
 
   if (withWs.data?.workspace_id && withWs.data.workspaces) {
-    const ws = withWs.data.workspaces as WorkspaceRow;
+    const joined = withWs.data.workspaces;
+    const ws: WorkspaceRow = Array.isArray(joined) ? joined[0] : joined;
+    if (!ws || ws.id !== withWs.data.workspace_id) throw new Error("workspace_load_failed");
     return {
       user: appUser,
       workspace: ws,

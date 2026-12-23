@@ -13,7 +13,8 @@
     "backend:serve": "npx supabase functions serve --env-file supabase/.env.local",
     "backend:db:push": "npx supabase db push",
     "backend:deploy": "npx supabase functions deploy backend-health workspace-bootstrap account-center billing-center stripe-webhook support-center admin-console meta-start meta-callback meta-accounts meta-connect meta-connection meta-campaigns ai-analyze ai-insights --use-api --jobs 4",
-    "dev:web": "python3 -m http.server 5173 --bind 127.0.0.1",
+    "build": "python3 scripts/build_static.py",
+    "dev:web": "python3 scripts/build_static.py --mode dev && python3 -m http.server 5173 --directory dist/dev --bind 127.0.0.1",
     "start:api": "npm run backend:serve",
     "verify": "bash scripts/verify.sh"
   }

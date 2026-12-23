@@ -30,7 +30,7 @@ Set in Supabase project secrets:
 - `META_APP_ID`
 - `META_APP_SECRET`
 - `META_REDIRECT_URI` (`https://<project-ref>.supabase.co/functions/v1/meta-callback`)
-- `META_API_VERSION` (for example `v20.0`)
+- `META_API_VERSION` (for example `v27.0`)
 - `META_SCOPES` (for example `ads_read`)
 
 ## Frontend runtime config

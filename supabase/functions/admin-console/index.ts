@@ -28,7 +28,7 @@ function pageParams(url: URL) {
   return { page, pageSize, from: (page - 1) * pageSize, to: page * pageSize - 1 };
 }
 
-function rowsBy<T extends Row>(rows: T[] | null, key: string): Map<string, T> {
+function rowsBy(rows: Row[] | null, key: string): Map<string, Row> {
   return new Map((rows || []).map((row) => [String(row[key]), row]));
 }
 

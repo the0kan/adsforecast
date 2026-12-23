@@ -23,8 +23,9 @@ while IFS= read -r file; do
   node --check "$file"
 done < <(git ls-files '*.js')
 
+"$PYTHON_BIN" scripts/build_static.py --mode test
 echo "Starting the local product server on ${BASE_URL}..."
-"$PYTHON_BIN" -m http.server "$PORT" --bind 127.0.0.1 >"$SERVER_LOG" 2>&1 &
+"$PYTHON_BIN" -m http.server "$PORT" --directory dist/test --bind 127.0.0.1 >"$SERVER_LOG" 2>&1 &
 SERVER_PID=$!
 
 for _ in {1..30}; do
@@ -45,6 +46,7 @@ export UI_AUDIT_BASE="$BASE_URL"
 
 "$PYTHON_BIN" tests/marketing_e2e.py
 "$PYTHON_BIN" tests/product_intelligence_e2e.py
+"$PYTHON_BIN" tests/reporting_e2e.py
 "$PYTHON_BIN" tests/launch_control_plane_e2e.py
 "$PYTHON_BIN" scripts/auth_quality_audit.py
 "$PYTHON_BIN" scripts/data_integrity_audit.py

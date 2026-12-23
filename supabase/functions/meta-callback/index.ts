@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     return redirect("oauth_error");
   }
 
-  const state = await verifyMetaOAuthState(stateRaw);
+  const state = await verifyMetaOAuthState(stateRaw).catch(() => null);
   if (!state) {
     return redirect("oauth_error");
   }
@@ -78,78 +78,30 @@ Deno.serve(async (req) => {
     ? new Date(Date.now() + token.expires_in * 1000).toISOString()
     : null;
 
-  const upsertPayload = {
+  // Verify access before replacing a working connection. Persist one atomic snapshot.
+  let accounts;
+  try {
+    accounts = await fetchAdAccounts(token.access_token);
+  } catch {
+    return redirect("accounts-error");
+  }
+  if (!accounts.length) return redirect("no-accounts");
+  const selected = accounts.length === 1 ? accounts[0] : null;
+  const now = new Date().toISOString();
+  const store = await admin.from("meta_connections").upsert({
     workspace_id: state.ws,
+    meta_app_id: loadMetaConfig().appId,
     access_token_encrypted: encrypted,
     token_type: token.token_type || "bearer",
     token_expires_at: expiresAt,
-    account_id: null as string | null,
-    account_name: null as string | null,
-    currency: null as string | null,
-    timezone_name: null as string | null,
-    status: "connected",
-    updated_at: new Date().toISOString(),
-    connected_at: new Date().toISOString(),
-  };
-
-  const existing = await admin
-    .from("meta_connections")
-    .select("id")
-    .eq("workspace_id", state.ws)
-    .maybeSingle();
-
-  let store;
-  if (existing.data?.id) {
-    store = await admin
-      .from("meta_connections")
-      .update({
-        access_token_encrypted: encrypted,
-        token_type: upsertPayload.token_type,
-        token_expires_at: expiresAt,
-        account_id: null,
-        account_name: null,
-        currency: null,
-        timezone_name: null,
-        status: "connected",
-        updated_at: upsertPayload.updated_at,
-      })
-      .eq("workspace_id", state.ws);
-  } else {
-    const id = `mc_${crypto.randomUUID().replace(/-/g, "")}`;
-    store = await admin.from("meta_connections").insert({
-      id,
-      ...upsertPayload,
-    });
-  }
-
-  if (store.error) {
-    return redirect("oauth_error");
-  }
-
-  let accountCount = 0;
-  try {
-    const accounts = await fetchAdAccounts(token.access_token);
-    accountCount = accounts.length;
-    if (accounts.length === 1) {
-      const a = accounts[0]!;
-      await admin
-        .from("meta_connections")
-        .update({
-          account_id: a.id,
-          account_name: a.name || null,
-          currency: a.currency || null,
-          timezone_name: a.timezone_name || null,
-          status: "connected",
-          connected_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("workspace_id", state.ws);
-    }
-  } catch {
-    return redirect("select-account");
-  }
-
-  if (accountCount > 1) return redirect("select-account");
-  if (accountCount === 0) return redirect("select-account");
-  return redirect("connected");
+    account_id: selected?.id ?? null,
+    account_name: selected?.name ?? null,
+    currency: selected?.currency ?? null,
+    timezone_name: selected?.timezone_name ?? null,
+    status: selected ? "connected" : "pending",
+    updated_at: now,
+    connected_at: now,
+  }, { onConflict: "workspace_id" });
+  if (store.error) return redirect("oauth_error");
+  return redirect(selected ? "connected" : "select-account");
 });

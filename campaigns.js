@@ -1,7 +1,7 @@
 import { fetchAiInsights } from "./app-ai.js?v=3";
-import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=7";
-import { getMetaCampaignContext } from "./app-meta.js?v=8";
-import { readPreferences } from "./app-preferences.js";
+import { buildPageData, normalizeLiveCampaignRows } from "./app-data.js?v=8";
+import { getMetaCampaignContext } from "./app-meta.js?v=9";
+import { reportingPreferences } from "./app-preferences.js?v=2";
 import {
   formatCurrency,
   formatPercent,
@@ -11,7 +11,7 @@ import {
   setTopbarIdentity,
   wireCommonShell,
 } from "./app-shell.js?v=10";
-import { applyProfitModelToPage, getProfitModelRate } from "./profit-model.js";
+import { applyProfitModelToPage, getProfitModelRate } from "./profit-model.js?v=2";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -318,7 +318,7 @@ async function init() {
   wireCommonShell("campaigns");
   const auth = await initAppPage("campaigns.html");
   if (!auth.ok) return;
-  const preferences = readPreferences(Boolean(auth.demo));
+  const preferences = reportingPreferences(auth);
   document.body.classList.toggle("app-density-compact", Boolean(preferences.compactMode));
 
   const range = selectedRange(auth.profile?.workspaceSettings?.default_period || "30d");

@@ -1,7 +1,7 @@
 import { getFunctionsBase } from "./config.js";
 import { getAccessTokenOrNull } from "./app-auth.js";
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 45_000;
 
 function delay(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));

@@ -1,3 +1,4 @@
+import { needsReconnect } from "../_shared/meta.ts";
 import { handleOptions } from "../_shared/cors.ts";
 import { jsonError, jsonOk } from "../_shared/response.ts";
 import { requireBearerUser } from "../_shared/auth.ts";
@@ -19,7 +20,7 @@ Deno.serve(async (req) => {
     const row = await auth.admin
       .from("meta_connections")
       .select(
-        "account_id, account_name, currency, timezone_name, status, connected_at, updated_at, access_token_encrypted",
+        "account_id, account_name, currency, timezone_name, status, connected_at, updated_at, meta_app_id, token_expires_at, access_token_encrypted",
       )
       .eq("workspace_id", workspaceId)
       .maybeSingle();
@@ -28,8 +29,9 @@ Deno.serve(async (req) => {
       return jsonOk({ success: true, connection: null });
     }
 
+    if (needsReconnect(row.data)) return jsonOk({ success: true, connection: null, reconnectRequired: true });
     if (!row.data.account_id) {
-      return jsonOk({ success: true, connection: null });
+      return jsonOk({ success: true, connection: null, selectAccount: true });
     }
 
     const c = row.data;
@@ -37,6 +39,7 @@ Deno.serve(async (req) => {
       .from("meta_sync_logs")
       .select("status,created_at")
       .eq("workspace_id", workspaceId)
+      .gte("created_at", c.connected_at || c.updated_at)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();

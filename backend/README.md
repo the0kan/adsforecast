@@ -48,7 +48,8 @@ Set these in the Supabase project **Edge Functions** secrets UI (or CLI):
 | `META_APP_ID` | Meta app ID. |
 | `META_APP_SECRET` | Meta app secret. |
 | `META_REDIRECT_URI` | Must match Meta app settings, e.g. `https://<project-ref>.supabase.co/functions/v1/meta-callback`. |
-| `META_API_VERSION` | Optional; default `v20.0`. |
+| `META_API_VERSION` | Optional; default `v27.0`. |
+| `META_LOGIN_CONFIG_ID` | Facebook Login for Business configuration for user tokens and ads_read. |
 | `META_SCOPES` | Optional; default `ads_read`. |
 
 ## CORS

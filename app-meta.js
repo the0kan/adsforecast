@@ -11,7 +11,7 @@ function normalizeError(data, fallback) {
   };
 }
 
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 function delay(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -110,8 +110,9 @@ export async function postMetaConnect(body) {
   return authedFetch("/meta-connect", { method: "POST", body });
 }
 
-export async function fetchMetaCampaigns(range = null) {
+export async function fetchMetaCampaigns(range = null, daily = false) {
   const params = new URLSearchParams();
+  if (daily) params.set("daily", "1");
   if (range?.since && range?.until) {
     params.set("since", range.since);
     params.set("until", range.until);
@@ -122,7 +123,7 @@ export async function fetchMetaCampaigns(range = null) {
 export async function startMetaOauth() {
   const result = await authedFetch("/meta-start");
   if (!result.ok) return result;
-  if (typeof result.data?.authUrl !== "string" || !result.data.authUrl.startsWith("http")) {
+  if (typeof result.data?.authUrl !== "string" || !/^https:\/\/www\.facebook\.com\/v\d+\.\d+\/dialog\/oauth\?/.test(result.data.authUrl)) {
     return {
       ok: false,
       status: 500,
@@ -132,7 +133,7 @@ export async function startMetaOauth() {
   return result;
 }
 
-export async function getMetaCampaignContext(knownConnection = null, range = null) {
+export async function getMetaCampaignContext(knownConnection = null, range = null, daily = false) {
   const connection = knownConnection
     ? { ok: true, data: { connection: knownConnection } }
     : await fetchMetaConnection();
@@ -142,11 +143,11 @@ export async function getMetaCampaignContext(knownConnection = null, range = nul
       connection: null,
       campaigns: [],
       live: false,
-      message: connection.data?.message || "No verified Meta connection is available.",
+      message: connection.data?.reconnectRequired ? "Reconnect Meta Ads in Integrations to resume reporting." : connection.data?.message || "No verified Meta connection is available.",
     };
   }
 
-  const campaigns = await fetchMetaCampaigns(range);
+  const campaigns = await fetchMetaCampaigns(range, daily);
   if (!campaigns.ok || !Array.isArray(campaigns.data?.campaigns)) {
     return {
       connected: true,
@@ -161,6 +162,7 @@ export async function getMetaCampaignContext(knownConnection = null, range = nul
     connected: true,
     connection: connection.data.connection,
     campaigns: campaigns.data.campaigns,
+    daily: campaigns.data.daily,
     range: campaigns.data.range || range,
     live: true,
     message: "",
